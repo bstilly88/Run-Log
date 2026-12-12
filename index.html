@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Running Log</title>
+<style>
+  :root {
+    --bg: #0d0d0f; --card: #1a1a1d; --line: #2a2a2e; --text: #f4f4f5; --muted: #9a9aa2;
+    --accent: #ff9f2e; --good: #4ade80; --bad: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 24px 18px 60px; }
+  h1 { font-size: 30px; margin: 8px 0 4px; letter-spacing: -0.5px; }
+  .sub { color: var(--muted); margin: 0 0 22px; font-size: 15px; }
+  .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 18px; }
+  @media (min-width: 600px) { .stats { grid-template-columns: repeat(4, 1fr); } }
+  .stat { background: var(--card); border-radius: 16px; padding: 14px 16px; }
+  .stat .label { color: var(--muted); font-size: 13px; }
+  .stat .value { font-size: 24px; font-weight: 600; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .stat .value.accent { color: var(--accent); }
+  .card { background: var(--card); border-radius: 18px; padding: 16px; margin-bottom: 18px; }
+  .card h2 { font-size: 17px; margin: 0 0 12px; }
+  #chart { width: 100%; height: auto; display: block; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 11px 6px; border-bottom: 1px solid var(--line); font-size: 15px; }
+  th { color: var(--muted); font-weight: 500; font-size: 13px; }
+  td.num, th.num { text-align: right; }
+  .faster { color: var(--good); } .slower { color: var(--bad); }
+  .pb { color: var(--accent); font-size: 12px; margin-left: 6px; }
+  form.add { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 10px; }
+  form.add label { color: var(--muted); font-size: 13px; display: block; margin-bottom: 5px; }
+  input { width: 100%; background: #26262a; color: var(--text); border: 1px solid #34343a; border-radius: 12px;
+    padding: 12px; font-size: 17px; font-family: inherit; }
+  input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  button { background: var(--accent); color: #1a1004; border: 0; border-radius: 999px; padding: 13px 20px;
+    font-size: 16px; font-weight: 600; font-family: inherit; cursor: pointer; }
+  button.ghost { background: transparent; color: var(--muted); padding: 8px 4px; font-weight: 500; font-size: 14px; }
+  button:disabled { opacity: 0.5; }
+  .full { grid-column: 1 / -1; }
+  .msg { font-size: 14px; color: var(--muted); min-height: 18px; margin-top: 8px; }
+  .msg.err { color: var(--bad); } .msg.ok { color: var(--good); }
+  /* lock screen */
+  #lock { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .lockbox { width: 100%; max-width: 340px; text-align: center; }
+  .lockbox .icon { width: 64px; height: 64px; border-radius: 50%; background: var(--card); margin: 0 auto 16px;
+    display: flex; align-items: center; justify-content: center; }
+  .lockbox h1 { margin-bottom: 18px; }
+  .lockbox input { text-align: center; margin-bottom: 12px; }
+  .lockbox button.go { width: 100%; }
+  #hintText { color: var(--muted); font-size: 14px; margin-top: 6px; }
+  .hidden { display: none !important; }
+  footer { display: flex; justify-content: center; margin-top: 10px; }
+</style>
+</head>
+<body>
+
+<div id="lock">
+  <div class="lockbox">
+    <div class="icon">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#ff9f2e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M10 2h4M12 2v3"/></svg>
+    </div>
+    <h1>Running Log</h1>
+    <form id="lockForm">
+      <input id="pw" type="password" placeholder="Password" autocomplete="current-password" aria-label="Password">
+      <button class="go" type="submit">Unlock</button>
+    </form>
+    <div id="lockMsg" class="msg err"></div>
+    <button class="ghost" id="hintBtn" type="button">Need a hint?</button>
+    <div id="hintText" class="hidden"></div>
+  </div>
+</div>
+
+<div id="app" class="wrap hidden">
+  <h1>Running Log</h1>
+  <p class="sub">1-mile times</p>
+
+  <div class="stats">
+    <div class="stat"><div class="label">Best</div><div class="value accent" id="sBest">–</div></div>
+    <div class="stat"><div class="label">Latest</div><div class="value" id="sLatest">–</div></div>
+    <div class="stat"><div class="label">Improved by</div><div class="value" id="sImp">–</div></div>
+    <div class="stat"><div class="label">Runs</div><div class="value" id="sCount">–</div></div>
+  </div>
+
+  <div class="card">
+    <h2>Progress</h2>
+    <svg id="chart" viewBox="0 0 420 250" role="img" aria-label="Mile time by run"></svg>
+  </div>
+
+  <div class="card" id="addCard">
+    <h2>Add a run</h2>
+    <form class="add" id="addForm">
+      <div><label for="fDate">Date</label><input id="fDate" type="date" required></div>
+      <div><label for="fMin">Min</label><input id="fMin" type="number" inputmode="numeric" min="0" max="59" step="1" placeholder="10" required></div>
+      <div><label for="fSec">Sec</label><input id="fSec" type="number" inputmode="decimal" min="0" max="59.99" step="0.01" placeholder="35.20" required></div>
+      <div class="full"><button type="submit" id="addBtn">Save run</button></div>
+    </form>
+    <div id="addMsg" class="msg"></div>
+  </div>
+
+  <div class="card">
+    <h2>All runs</h2>
+    <table>
+      <thead><tr><th>Run</th><th>Date</th><th class="num">Time</th><th class="num">vs last</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+
+  <footer><button class="ghost" id="lockBtn" type="button">Lock</button></footer>
+</div>
+
+<script>
+const REPO = { owner: 'bstilly88', name: 'Run-Log', branch: 'main', file: 'vault.json' };
+let vault = null;      // { salt, hint, iv, data }
+let key = null;        // CryptoKey from the password
+let state = null;      // { runs: [{date, sec}], token? }
+
+const enc = new TextEncoder(), dec = new TextDecoder();
+const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+async function deriveKey(password, saltB64) {
+  const base = await crypto.subtle.importKey('raw', enc.encode(password.trim().toLowerCase()), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: unb64(saltB64), iterations: 250000, hash: 'SHA-256' },
+    base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function decryptState(k, v) {
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(v.iv) }, k, unb64(v.data));
+  return JSON.parse(dec.decode(plain));
+}
+async function encryptState(k, s) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, enc.encode(JSON.stringify(s)));
+  return { salt: vault.salt, hint: vault.hint, iv: b64(iv), data: b64(ct) };
+}
+
+const fmt = s => {
+  let m = Math.floor(s / 60), r = Math.round((s - m * 60) * 100) / 100;
+  if (r >= 60) { m += 1; r -= 60; }
+  return `${m}:${r.toFixed(2).padStart(5, '0')}`;
+};
+const fmtTick = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+const fmtDate = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+
+async function loadVault() {
+  const r = await fetch(`${REPO.file}?t=${Date.now()}`, { cache: 'no-store' });
+  return r.json();
+}
+
+async function unlock(password) {
+  const k = await deriveKey(password, vault.salt);
+  state = await decryptState(k, vault);
+  key = k;
+  try { sessionStorage.setItem('rl-pw', password); } catch (e) {}
+  document.getElementById('lock').classList.add('hidden');
+  document.getElementById('app').classList.remove('hidden');
+  document.getElementById('addCard').classList.toggle('hidden', !state.token);
+  render();
+}
+
+function render() {
+  const runs = state.runs;
+  const secs = runs.map(r => r.sec);
+  const best = secs.length ? Math.min(...secs) : null;
+  document.getElementById('sBest').textContent = best != null ? fmt(best) : '–';
+  document.getElementById('sLatest').textContent = runs.length ? fmt(runs.at(-1).sec) : '–';
+  const imp = runs.length > 1 ? runs[0].sec - runs.at(-1).sec : null;
+  const sImp = document.getElementById('sImp');
+  sImp.textContent = imp == null ? '–' : `${imp >= 0 ? '' : '+'}${Math.abs(imp).toFixed(1)}s`;
+  sImp.className = 'value ' + (imp == null ? '' : imp >= 0 ? 'faster' : 'slower');
+  document.getElementById('sCount').textContent = runs.length;
+
+  const tbody = document.getElementById('rows');
+  tbody.innerHTML = '';
+  runs.map((r, i) => ({ ...r, n: i + 1, diff: i ? r.sec - runs[i - 1].sec : null }))
+    .reverse().forEach(r => {
+      const tr = document.createElement('tr');
+      const diff = r.diff == null ? '' : `<span class="${r.diff < 0 ? 'faster' : 'slower'}">${r.diff < 0 ? '−' : '+'}${Math.abs(r.diff).toFixed(2)}s</span>`;
+      tr.innerHTML = `<td>${r.n}</td><td>${fmtDate(r.date)}</td><td class="num">${fmt(r.sec)}${r.sec === best ? '<span class="pb">PB</span>' : ''}</td><td class="num">${diff}</td>`;
+      tbody.appendChild(tr);
+    });
+  drawChart(runs, best);
+}
+
+function drawChart(runs, best) {
+  const svg = document.getElementById('chart');
+  const W = 420, H = 250, left = 46, right = 66, top = 14, bottom = 42;
+  if (!runs.length) { svg.innerHTML = `<text x="10" y="125" fill="#9a9aa2" font-size="14">Add a run to see your progress</text>`; return; }
+  const vals = runs.map(r => r.sec), lo0 = Math.min(...vals), hi0 = Math.max(...vals);
+  const step = [5, 10, 15, 20, 30, 60, 120, 300].find(s => Math.ceil(hi0 / s) - Math.floor(lo0 / s) <= 5) || 600;
+  const lo = Math.floor(lo0 / step) * step, hi = Math.max(Math.ceil(hi0 / step) * step, lo + step);
+  const w = W - left - right, h = H - top - bottom, n = runs.length;
+  const x = i => left + (n > 1 ? i * w / (n - 1) : w / 2);
+  const y = v => top + h - h * (v - lo) / (hi - lo);
+  let out = '';
+  for (let t = lo; t <= hi + 0.001; t += step) {
+    out += `<line x1="${left}" x2="${left + w}" y1="${y(t)}" y2="${y(t)}" stroke="#2a2a2e"/>`;
+    out += `<text x="${left - 10}" y="${y(t) + 5}" text-anchor="end" fill="#9a9aa2" font-size="13">${fmtTick(t)}</text>`;
+  }
+  const every = Math.max(1, Math.ceil(22 / (n > 1 ? w / (n - 1) : w)));
+  runs.forEach((r, i) => {
+    if (i % every === 0 || i === n - 1) out += `<text x="${x(i)}" y="${top + h + 20}" text-anchor="middle" fill="#9a9aa2" font-size="13">${i + 1}</text>`;
+  });
+  const d = runs.map((r, i) => `${i ? 'L' : 'M'}${x(i)} ${y(r.sec)}`).join('');
+  out += `<path d="${d}" fill="none" stroke="#ff9f2e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
+  runs.forEach((r, i) => {
+    out += `<circle cx="${x(i)}" cy="${y(r.sec)}" r="${i === n - 1 ? 5.5 : 3.5}" fill="${i === n - 1 ? '#ff9f2e' : '#1a1a1d'}" stroke="#ff9f2e" stroke-width="2"><title>Run ${i + 1}: ${fmt(r.sec)}</title></circle>`;
+  });
+  out += `<text x="${x(n - 1) + 10}" y="${y(runs.at(-1).sec) + 5}" fill="#f4f4f5" font-size="13" font-weight="600">${fmt(runs.at(-1).sec)}</text>`;
+  out += `<text x="${left + w / 2}" y="${H - 4}" text-anchor="middle" fill="#9a9aa2" font-size="12">Run (lower is faster)</text>`;
+  svg.innerHTML = out;
+}
+
+async function saveRun(date, sec) {
+  const api = `https://api.github.com/repos/${REPO.owner}/${REPO.name}/contents/${REPO.file}`;
+  const headers = { Authorization: `Bearer ${state.token}`, Accept: 'application/vnd.github+json' };
+  const cur = await fetch(`${api}?ref=${REPO.branch}&t=${Date.now()}`, { headers, cache: 'no-store' });
+  if (!cur.ok) throw new Error('Could not reach GitHub (' + cur.status + ')');
+  const curJson = await cur.json();
+  // start from the newest saved copy, so runs added on another device are kept
+  const latestVault = JSON.parse(dec.decode(unb64(curJson.content.replace(/\n/g, ''))));
+  const latest = await decryptState(key, latestVault);
+  latest.runs.push({ date, sec });
+  const newVault = await encryptState(key, latest);
+  const body = { message: `Add run ${date}`, content: btoa(JSON.stringify(newVault, null, 2)), sha: curJson.sha, branch: REPO.branch };
+  const put = await fetch(api, { method: 'PUT', headers, body: JSON.stringify(body) });
+  if (!put.ok) throw new Error('GitHub did not save it (' + put.status + ')');
+  vault = newVault; state = latest;
+}
+
+document.getElementById('lockForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const msg = document.getElementById('lockMsg');
+  msg.textContent = '';
+  try { await unlock(document.getElementById('pw').value); }
+  catch (err) { msg.textContent = 'That password didn’t work.'; }
+});
+document.getElementById('hintBtn').addEventListener('click', () => {
+  const h = document.getElementById('hintText');
+  h.textContent = vault && vault.hint ? vault.hint : 'No hint set.';
+  h.classList.toggle('hidden');
+});
+document.getElementById('lockBtn').addEventListener('click', () => {
+  try { sessionStorage.removeItem('rl-pw'); } catch (e) {}
+  location.reload();
+});
+document.getElementById('addForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const msg = document.getElementById('addMsg'), btn = document.getElementById('addBtn');
+  const m = parseInt(document.getElementById('fMin').value, 10);
+  const s = parseFloat(document.getElementById('fSec').value);
+  const date = document.getElementById('fDate').value;
+  if (isNaN(m) || isNaN(s) || s >= 60 || s < 0 || !date) { msg.className = 'msg err'; msg.textContent = 'Check the minutes and seconds.'; return; }
+  btn.disabled = true; msg.className = 'msg'; msg.textContent = 'Saving…';
+  try {
+    await saveRun(date, Math.round((m * 60 + s) * 100) / 100);
+    render();
+    msg.className = 'msg ok'; msg.textContent = `Saved ${m}:${s.toFixed(2).padStart(5, '0')}!`;
+    document.getElementById('fMin').value = ''; document.getElementById('fSec').value = '';
+  } catch (err) {
+    msg.className = 'msg err'; msg.textContent = err.message;
+  } finally { btn.disabled = false; }
+});
+
+(async () => {
+  const today = new Date();
+  document.getElementById('fDate').value = new Date(today - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  vault = await loadVault();
+  let saved = null;
+  try { saved = sessionStorage.getItem('rl-pw'); } catch (e) {}
+  if (saved) { try { await unlock(saved); } catch (e) {} }
+})();
+</script>
+</body>
+</html>
